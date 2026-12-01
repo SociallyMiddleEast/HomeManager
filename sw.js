@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when you change files.
-const VERSION = 'fh-v1';
+const VERSION = 'fh-v2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg',
   'js/vendor/chart.umd.min.js'];
 

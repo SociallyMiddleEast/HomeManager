@@ -17,6 +17,12 @@
   const addMonths = (mk, n) => { const d = parseDate(mk + '-01'); d.setMonth(d.getMonth() + n); return ymd(d).slice(0, 7); };
   const monthLabel = (mk, opts = { month: 'long', year: 'numeric' }) => parseDate(mk + '-01').toLocaleDateString(undefined, opts);
   const daysUntil = (s) => Math.round((parseDate(s) - parseDate(today())) / 864e5);
+  // Dates from Sheets may arrive as "2026-12-01" or as a UTC timestamp like "2026-11-30T22:00:00.000Z"
+  const normDate = (v) => {
+    const s = String(v ?? '').trim();
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); if (!isNaN(d)) return ymd(d); }
+    return s.slice(0, 10);
+  };
   const splitEmoji = (s) => {
     const m = String(s).match(/^(\p{Extended_Pictographic}(?:️|‍\p{Extended_Pictographic})*)\s*(.*)$/u);
     return m ? { icon: m[1], name: m[2] } : { icon: '', name: String(s) };
@@ -111,10 +117,10 @@
 
   /* ================= Normalisers ================= */
   const norm = {
-    tx: (r) => ({ ...r, id: String(r.id), amount: num(r.amount), base: num(r.base ?? r.amount), type: r.type === 'income' ? 'income' : 'expense', date: String(r.date || '').slice(0, 10) }),
+    tx: (r) => ({ ...r, id: String(r.id), amount: num(r.amount), base: num(r.base ?? r.amount), type: r.type === 'income' ? 'income' : 'expense', date: normDate(r.date) }),
     shop: (r) => ({ ...r, id: String(r.id), done: bool(r.done), qty: String(r.qty ?? '') }),
-    meds: (r) => ({ ...r, id: String(r.id), active: r.active === '' || r.active === undefined ? true : bool(r.active), startDate: String(r.startDate || '').slice(0, 10), refillDate: String(r.refillDate || '').slice(0, 10) }),
-    labs: (r) => ({ ...r, id: String(r.id), value: num(r.value), refLow: r.refLow === '' || r.refLow == null ? '' : num(r.refLow), refHigh: r.refHigh === '' || r.refHigh == null ? '' : num(r.refHigh), date: String(r.date || '').slice(0, 10) }),
+    meds: (r) => ({ ...r, id: String(r.id), active: r.active === '' || r.active === undefined ? true : bool(r.active), startDate: normDate(r.startDate), refillDate: normDate(r.refillDate) }),
+    labs: (r) => ({ ...r, id: String(r.id), value: num(r.value), refLow: r.refLow === '' || r.refLow == null ? '' : num(r.refLow), refHigh: r.refHigh === '' || r.refHigh == null ? '' : num(r.refHigh), date: normDate(r.date) }),
   };
 
   /* ================= Data mutations ================= */

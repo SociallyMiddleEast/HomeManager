@@ -156,7 +156,8 @@ function getAll_() {
         var o = {};
         head.forEach(function (k, i) {
           var v = r[i];
-          if (v instanceof Date) v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+          // instanceof Date is unreliable for Sheets values in the V8 runtime
+          if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
           o[k] = v;
         });
         return o;
