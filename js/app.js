@@ -18,9 +18,15 @@
   const monthLabel = (mk, opts = { month: 'long', year: 'numeric' }) => parseDate(mk + '-01').toLocaleDateString(undefined, opts);
   const daysUntil = (s) => Math.round((parseDate(s) - parseDate(today())) / 864e5);
   // Dates from Sheets may arrive as "2026-12-01" or as a UTC timestamp like "2026-11-30T22:00:00.000Z"
+  // (midnight 1 Dec in the sheet's time zone). A date-only cell is always midnight somewhere
+  // between UTC-12 and UTC+12, so rounding to the nearest UTC day gives the right calendar
+  // date no matter which time zone this device is in.
   const normDate = (v) => {
     const s = String(v ?? '').trim();
-    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) { const d = new Date(s); if (!isNaN(d)) return ymd(d); }
+    if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+      const t = Date.parse(s);
+      if (!isNaN(t)) return new Date(t + 12 * 36e5).toISOString().slice(0, 10);
+    }
     return s.slice(0, 10);
   };
   const splitEmoji = (s) => {
@@ -820,7 +826,7 @@
           <div class="grid-2"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="export-csv">Export CSV</button></div>
           ${!config.url && !db.tx.length ? '<button class="btn block" style="margin-top:10px" data-act="demo">Load sample data</button>' : ''}
         </section>
-        <p class="small muted" style="text-align:center">Family Hub v2 · data lives in your own Google Sheet</p>
+        <p class="small muted" style="text-align:center">Family Hub v3 · data lives in your own Google Sheet</p>
       </div>`;
   }
   function afterSettings() {
