@@ -47,7 +47,10 @@ function doPost(e) {
   } catch (err) {
     return json_({ ok: false, error: 'Invalid JSON' });
   }
-  if (!authorized_(body.token)) return json_({ ok: false, error: 'Wrong passcode' });
+  if (!authorized_(body.token)) {
+    if (String(body.reply || '').toLowerCase() === 'text') return ContentService.createTextOutput('⚠️ Wrong passcode').setMimeType(ContentService.MimeType.TEXT);
+    return json_({ ok: false, error: 'Wrong passcode' });
+  }
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -60,7 +63,14 @@ function doPost(e) {
       return json_({ ok: true, data: getAll_() });
     }
     if (body.action === 'getAll') return json_({ ok: true, data: getAll_() });
-    if (body.action === 'quickAdd') return json_(quickAdd_(body));
+    if (body.action === 'quickAdd') {
+      var res = quickAdd_(body);
+      // Shortcuts can show a plain-text reply directly in a notification
+      if (String(body.reply || '').toLowerCase() === 'text') {
+        return ContentService.createTextOutput(res.ok ? '✅ ' + res.message : '⚠️ ' + res.error).setMimeType(ContentService.MimeType.TEXT);
+      }
+      return json_(res);
+    }
     return json_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -108,6 +118,7 @@ function quickAdd_(body) {
     cats.forEach(function (c) { if (!category && plainName_(c) === want) category = c; });
     cats.forEach(function (c) { if (!category && (plainName_(c).indexOf(want) === 0 || want.indexOf(plainName_(c)) !== -1)) category = c; });
   }
+  if (!category && type === 'expense') category = guessCategory_(String(body.note || ''), cats);
   if (!category) category = cats[cats.length - 1] || 'Other';
 
   var currency = String(body.currency || s.currency).toUpperCase();
@@ -130,6 +141,31 @@ function quickAdd_(body) {
     message: (type === 'income' ? 'Added income ' : 'Added ') + shown + ' · ' + String(category).replace(/^[^A-Za-z0-9\u0600-\u06FF]+/, '').trim() + (row.note ? ' · ' + row.note : ''),
     row: row
   };
+}
+
+// Pick a category from words in the note, e.g. "bread and milk" -> Groceries
+var CATEGORY_HINTS = [
+  ['grocer', /grocer|supermarket|spinneys|carrefour|bread|milk|egg|cheese|fruit|veg|meat|chicken|rice|water|market|bakery|butcher/i],
+  ['fuel', /fuel|petrol|benzin|gas station|diesel/i],
+  ['dining', /restaurant|coffee|cafe|lunch|dinner|breakfast|pizza|burger|shawarma|sushi|delivery|toters|talabat/i],
+  ['health', /pharmacy|medicine|doctor|clinic|hospital|lab|dentist|vitamin/i],
+  ['transport', /taxi|uber|bolt|bus|parking|car wash|toll|service/i],
+  ['utilities', /electric|generator|edl|water bill|gas bill|utility/i],
+  ['phone', /internet|phone|recharge|alfa|touch|mobile|wifi/i],
+  ['cloth', /shirt|shoe|clothes|dress|jacket|pants|jeans/i],
+  ['educat', /school|tuition|book|course|university|stationery/i],
+  ['fun', /cinema|movie|game|netflix|spotify|concert|trip|gift/i],
+  ['housing', /rent|furniture|repair|plumber|maintenance/i]
+];
+function guessCategory_(note, cats) {
+  if (!note) return '';
+  for (var i = 0; i < CATEGORY_HINTS.length; i++) {
+    if (!CATEGORY_HINTS[i][1].test(note)) continue;
+    for (var j = 0; j < cats.length; j++) {
+      if (plainName_(cats[j]).indexOf(CATEGORY_HINTS[i][0]) !== -1) return cats[j];
+    }
+  }
+  return '';
 }
 
 /* ---------- helpers ---------- */

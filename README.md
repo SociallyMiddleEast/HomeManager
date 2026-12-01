@@ -37,12 +37,15 @@ The script creates these tabs automatically: `Transactions`, `Shopping`, `Medica
 
 ## 4. iPhone: triple-tap the back of the phone to add an expense
 
-Using iOS **Back Tap** and a **Shortcut**, a triple tap on the back of the iPhone asks *Category → How much? → What did you buy?* and saves the expense straight to the sheet without opening the app. The step-by-step guide, with copy buttons for the two links, is in the app under **⚙ Settings → iPhone: triple-tap to add**.
+A 4-action Shortcut, triggered by iOS **Back Tap**, asks *How much?* and *What did you buy?*, saves the expense to the sheet and shows "✅ Added USD 4.5 · Groceries · Bread". The script picks the category from your words ("benzine" → Fuel, "pizza" → Dining out). Step-by-step instructions with a copy button for your link are in the app under **⚙ Settings → iPhone: triple-tap to add**.
 
-The shortcut uses two script endpoints:
+The shortcut sends a `POST` to the script URL with JSON:
 
-- `GET  <exec-url>?action=categories&token=PASSCODE` returns `{ expense: [...], income: [...], members: [...] }`
-- `POST <exec-url>` with JSON `{ "action": "quickAdd", "token": "PASSCODE", "amount": 12.5, "category": "Groceries", "note": "Bread" }` returns `{ ok, message }`. Optional fields: `currency`, `member`, `type` ("income"), `date` (yyyy-MM-dd). The category is matched by name, so "groceries" works too.
+```json
+{ "action": "quickAdd", "reply": "text", "token": "PASSCODE", "amount": 4.5, "note": "Bread and milk" }
+```
+
+Optional fields: `category`, `currency` (e.g. `LBP`), `member`, `type` (`income`), `date` (`yyyy-MM-dd`). Without `"reply": "text"` the script answers in JSON (`{ ok, message, row }`). `GET <url>?action=categories&token=PASSCODE` lists your categories.
 
 ## Privacy notes
 

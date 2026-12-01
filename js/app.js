@@ -114,6 +114,12 @@
       return `${cur} ${Math.round(v).toLocaleString()}`;
     }
   }
+  function curSymbol(cur) {
+    try {
+      const p = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((x) => x.type === 'currency');
+      return p ? p.value : cur;
+    } catch { return cur; }
+  }
   function toBase(amount, cur) {
     const s = S();
     if (!cur || cur === s.currency) return amount;
@@ -309,8 +315,9 @@
           <label><input type="radio" name="type" value="income"${t.type === 'income' ? ' checked' : ''}><span>Income</span></label>
         </div>
         <div class="amount-wrap">
+          <span class="cur-sym" id="cur-sym">${esc(curSymbol(t.currency || s.currency))}</span>
           <input class="amount-input num" name="amount" type="text" inputmode="decimal" placeholder="0" value="${t.amount ? esc(t.amount) : ''}" aria-label="Amount" autocomplete="off">
-          ${curList.length > 1 ? `<select name="currency" aria-label="Currency">${options(curList, t.currency || s.currency)}</select>` : `<input type="hidden" name="currency" value="${esc(s.currency)}"><b>${esc(s.currency)}</b>`}
+          <div class="cur-row">${curList.length > 1 ? `<select name="currency" aria-label="Currency">${options(curList, t.currency || s.currency)}</select>` : `<input type="hidden" name="currency" value="${esc(s.currency)}"><span class="small muted">${esc(s.currency)}</span>`}</div>
         </div>
         <div class="field"><span>Category</span><div class="cat-grid" id="cat-grid">${catGrid(t.type, t.category)}</div></div>
         <div class="form-row">
@@ -320,6 +327,7 @@
         ${field('Note', `<input name="note" value="${esc(t.note || '')}" placeholder="e.g. Spinneys weekly shop" autocomplete="off">`)}`,
       onOpen(form) {
         $$('input[name=type]', form).forEach((r) => r.addEventListener('change', () => { $('#cat-grid', form).innerHTML = catGrid(r.value, ''); }));
+        if (form.currency && form.currency.tagName === 'SELECT') form.currency.addEventListener('change', () => { $('#cur-sym', form).textContent = curSymbol(form.currency.value); });
         if (!tx) setTimeout(() => form.amount.focus(), 60);
       },
       onSubmit(d, form) {
@@ -503,20 +511,21 @@
   }
 
   /* ================= Views ================= */
-  const TITLES = { dashboard: 'Family Hub', money: 'Money', shopping: 'Shopping', health: 'Health', settings: 'Settings' };
+  const TITLES = { dashboard: 'Home', money: 'Money', shopping: 'Shopping', health: 'Health', settings: 'Settings' };
 
   function monthBar() {
-    return `<div class="month-bar">
-      <button class="icon-btn" data-act="month" data-d="-1" aria-label="Previous month">‹</button>
+    const chev = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+    return `<div class="month-bar"><div class="month-pill">
+      <button data-act="month" data-d="-1" aria-label="Previous month">${chev('M15 5l-7 7 7 7')}</button>
       <span class="label">${esc(monthLabel(ui.month))}</span>
-      <button class="icon-btn" data-act="month" data-d="1" aria-label="Next month" ${ui.month >= today().slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button>
-    </div>`;
+      <button data-act="month" data-d="1" aria-label="Next month" ${ui.month >= today().slice(0, 7) ? 'disabled' : ''}>${chev('M9 5l7 7-7 7')}</button>
+    </div></div>`;
   }
   function txRow(t) {
     const { icon, name } = splitEmoji(t.category || '');
     const alt = t.currency && t.currency !== S().currency ? ` · ${fmt(t.amount, t.currency)}` : '';
     return `<button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
-      <span class="ico">${esc(icon || (t.type === 'income' ? '💰' : '🧾'))}</span>
+      <span class="ico ${t.type === 'income' ? 'inc' : 'exp'}">${esc(icon || (t.type === 'income' ? '💰' : '🧾'))}</span>
       <span class="main"><span class="title">${esc(t.note || name || 'Transaction')}</span>
         <span class="sub">${esc(name)}${t.member ? ' · ' + esc(t.member) : ''}${esc(alt)}</span></span>
       <span class="amt ${t.type === 'income' ? 'inc' : ''}">${t.type === 'income' ? '+' : '−'}${esc(fmt(t.base))}</span>
@@ -533,9 +542,9 @@
     const pct = budget > 0 ? Math.min(100, (st.exp / budget) * 100) : 0;
     const savings = st.inc > 0 ? Math.round((st.net / st.inc) * 100) : null;
     const cats = Object.entries(st.cats).sort((a, b) => b[1] - a[1]);
-    const topCats = cats.slice(0, 6);
-    const otherSum = cats.slice(6).reduce((a, [, v]) => a + v, 0);
-    if (otherSum) topCats.push(['Everything else', otherSum]);
+    const topCats = cats.slice(0, 5);
+    const otherSum = cats.slice(5).reduce((a, [, v]) => a + v, 0);
+    if (otherSum) topCats.push(['📦 Everything else', otherSum]);
     const maxCat = topCats.length ? topCats[0][1] : 1;
     const recent = db.tx.filter((t) => monthOf(t.date) === ui.month).sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
     const toBuy = db.shop.filter((i) => !i.done).length;
@@ -544,29 +553,30 @@
     const flagged = labGroups('').map((g) => g[g.length - 1]).filter((l) => labStatus(l)[0] === 'bad');
 
     return `
-      ${!config.url ? `<div class="banner" style="margin-top:8px"><span class="b-ico">📄</span><div><b>Connect Google Sheets</b><p>Data is only on this phone until you connect.</p></div><button class="btn" data-nav="settings">Set up</button></div>` : ''}
+      ${!config.url ? `<div class="banner"><span class="b-ico">📄</span><div><b>Connect Google Sheets</b><p>Data is only on this phone until you connect.</p></div><button class="btn" data-nav="settings">Set up</button></div>` : ''}
       ${monthBar()}
       <div class="stack">
         <section class="hero" aria-label="Month summary">
-          <div class="kicker">Balance · ${esc(monthLabel(ui.month, { month: 'long' }))}</div>
-          <div class="big num">${esc(fmt(st.net))}</div>
+          <div class="kicker"><span>Left this month</span><span>${esc(monthLabel(ui.month, { month: 'short', year: 'numeric' }))}</span></div>
+          <div class="big num ${st.net < 0 ? 'neg' : ''}">${esc(fmt(st.net))}</div>
           <div class="hero-split">
-            <div><div class="k">↓ Income</div><div class="v num">${esc(fmt(st.inc))}</div></div>
-            <div><div class="k">↑ Expenses</div><div class="v num">${esc(fmt(st.exp))}</div></div>
+            <div><div class="k"><i style="background:var(--income)"></i>Income</div><div class="v num">${esc(fmt(st.inc))}</div></div>
+            <div><div class="k"><i style="background:var(--expense)"></i>Expenses</div><div class="v num">${esc(fmt(st.exp))}</div></div>
           </div>
           ${budget > 0 ? `<div class="budget">
-            <div class="budget-track" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><div class="budget-fill ${st.exp > budget ? 'over' : ''}" style="width:${pct}%"></div></div>
-            <div class="budget-meta"><span>${st.exp > budget ? 'Over budget by ' + esc(fmt(st.exp - budget)) : esc(fmt(budget - st.exp)) + ' left'}</span><span>Budget ${esc(fmt(budget))}</span></div>
+            <div class="budget-track" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><div class="budget-fill ${st.exp > budget ? 'over' : pct >= 80 ? 'warn' : ''}" style="width:${pct}%"></div></div>
+            <div class="budget-meta"><span>${st.exp > budget ? 'Over budget by ' + esc(fmt(st.exp - budget)) : esc(fmt(budget - st.exp)) + ' left'}</span><span>${Math.round((st.exp / budget) * 100)}% of ${esc(fmt(budget))}</span></div>
           </div>` : ''}
         </section>
 
-        <div class="grid-2">
-          <div class="tile"><div class="k">Savings rate</div><div class="v num">${savings === null ? '—' : savings + '%'}</div><div class="s">of income kept</div></div>
-          <div class="tile"><div class="k">Daily average</div><div class="v num">${esc(fmt(st.exp / daysInScope(ui.month)))}</div><div class="s">spent per day</div></div>
+        <div class="grid-3">
+          <div class="tile"><span class="t-ico" style="background:var(--good-soft)">🐷</span><div class="v num">${savings === null ? '—' : savings + '%'}</div><div class="k">Saved</div></div>
+          <div class="tile"><span class="t-ico" style="background:var(--expense-soft)">📅</span><div class="v num">${esc(fmt(st.exp / daysInScope(ui.month), S().currency, true))}</div><div class="k">Per day</div></div>
+          <button class="tile" data-nav="shopping"><span class="t-ico" style="background:var(--accent-soft)">🛒</span><div class="v num">${toBuy}</div><div class="k">To buy</div></button>
         </div>
 
         <section class="card">
-          <div class="card-head"><h2>Income vs expenses</h2>
+          <div class="card-head"><div><h2>Income vs expenses</h2></div>
             <div class="seg" role="tablist">${[6, 12].map((n) => `<button class="${ui.trendN === n ? 'on' : ''}" data-act="trend" data-n="${n}">${n}M</button>`).join('')}</div>
           </div>
           <div class="legend" style="margin-bottom:8px"><span><i style="background:var(--income)"></i>Income</span><span><i style="background:var(--expense)"></i>Expenses</span></div>
@@ -574,21 +584,19 @@
         </section>
 
         <section class="card">
-          <div class="card-head"><h2>Where the money went</h2><button class="link-btn" data-nav="money">All →</button></div>
-          ${topCats.length ? topCats.map(([c, v]) => `
-            <div class="cat-row"><span class="cat-name">${esc(c)}</span><span class="cat-amt num">${esc(fmt(v))}<span class="cat-pct">${Math.round((v / st.exp) * 100)}%</span></span>
-            <div class="cat-bar"><span style="width:${Math.max(2, (v / maxCat) * 100)}%"></span></div></div>`).join('')
+          <div class="card-head"><h2>Top spending</h2><button class="link-btn" data-nav="money">See all</button></div>
+          ${topCats.length ? topCats.map(([c, v]) => { const { icon, name } = splitEmoji(c); return `
+            <div class="cat-row"><span class="cat-ico">${esc(icon || '🧾')}</span><span class="cat-name">${esc(name)}</span><span class="cat-amt num">${esc(fmt(v))}<span class="cat-pct">${Math.round((v / st.exp) * 100)}%</span></span>
+            <div class="cat-bar"><span style="width:${Math.max(2, (v / maxCat) * 100)}%"></span></div></div>`; }).join('')
             : emptyState('🧾', 'No expenses this month yet.', '<button class="btn primary" data-act="add-tx">Add expense</button>')}
         </section>
 
-        <div class="grid-2">
-          <button class="tile" data-nav="shopping"><div class="k">🛒 Shopping</div><div class="v num">${toBuy}</div><div class="s">${toBuy === 1 ? 'item' : 'items'} to buy</div></button>
-          <button class="tile" data-nav="health"><div class="k">💊 Health</div><div class="v num">${activeMeds.length}</div><div class="s">${refills.length ? `<span style="color:var(--warn)">${refills.length} refill${refills.length > 1 ? 's' : ''} due</span>` : 'active medications'}</div></button>
-        </div>
-        ${flagged.length ? `<section class="card"><div class="card-head"><h2>Results to watch</h2><button class="link-btn" data-act="health-labs">View →</button></div>
-          <div class="tags">${flagged.slice(0, 6).map((l) => `<span class="tag bad">${esc(labStatus(l)[1])} · ${esc(l.test)} ${esc(l.value)} ${esc(l.unit || '')} · ${esc(l.member)}</span>`).join('')}</div></section>` : ''}
+        ${refills.length || flagged.length ? `<div><div class="section-title"><span>Health alerts</span><button class="link-btn" data-nav="health">Open</button></div><div class="list">
+          ${refills.map((m) => { const d = daysUntil(m.refillDate); return `<button class="row" data-act="edit-med" data-id="${esc(m.id)}"><span class="ico" style="background:var(--warn-soft)">💊</span><span class="main"><span class="title">Refill ${esc(m.name)}</span><span class="sub">${esc(m.member)} · ${d < 0 ? 'overdue' : d === 0 ? 'today' : `in ${d} day${d > 1 ? 's' : ''}`}</span></span><span class="tag ${d <= 3 ? 'bad' : 'warn'}">${d < 0 ? 'Overdue' : d === 0 ? 'Today' : d + 'd'}</span></button>`; }).join('')}
+          ${flagged.slice(0, 4).map((l) => `<button class="row" data-act="lab-detail" data-key="${esc(l.member + '|' + l.test)}"><span class="ico" style="background:var(--bad-soft)">🩸</span><span class="main"><span class="title">${esc(l.test)}</span><span class="sub">${esc(l.member)} · ${esc(l.value)} ${esc(l.unit || '')}</span></span><span class="tag bad">${esc(labStatus(l)[1])}</span></button>`).join('')}
+        </div></div>` : ''}
 
-        ${recent.length ? `<div><div class="section-title">Recent</div><div class="list">${recent.map(txRow).join('')}</div></div>` : ''}
+        ${recent.length ? `<div><div class="section-title"><span>Recent</span><button class="link-btn" data-nav="money">See all</button></div><div class="list">${recent.map(txRow).join('')}</div></div>` : ''}
       </div>`;
   }
   function daysInScope(mk) {
@@ -643,11 +651,12 @@
     return `
       ${monthBar()}
       <div class="stack">
-        <div class="grid-2">
-          <div class="tile"><div class="k">Income</div><div class="v num" style="color:var(--good)">${esc(fmt(st.inc))}</div></div>
-          <div class="tile"><div class="k">Expenses</div><div class="v num">${esc(fmt(st.exp))}</div></div>
+        <div class="summary">
+          <div><div class="k"><i style="background:var(--income)"></i>In</div><div class="v num">${esc(fmt(st.inc, S().currency, st.inc >= 1e5))}</div></div>
+          <div><div class="k"><i style="background:var(--expense)"></i>Out</div><div class="v num">${esc(fmt(st.exp, S().currency, st.exp >= 1e5))}</div></div>
+          <div><div class="k">Net</div><div class="v num" style="color:${st.net < 0 ? 'var(--bad)' : 'var(--good)'}">${st.net < 0 ? '−' : '+'}${esc(fmt(Math.abs(st.net), S().currency, Math.abs(st.net) >= 1e5))}</div></div>
         </div>
-        <div class="seg full">${[['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']].map(([v, l]) => `<button class="${ui.txType === v ? 'on' : ''}" data-act="tx-type" data-v="${v}">${l}</button>`).join('')}</div>
+        <div class="seg full lg">${[['all', 'All'], ['expense', 'Expenses'], ['income', 'Income']].map(([v, l]) => `<button class="${ui.txType === v ? 'on' : ''}" data-act="tx-type" data-v="${v}">${l}</button>`).join('')}</div>
         <div class="search"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 4a6 6 0 1 0 3.7 10.7l4.8 4.8 1.4-1.4-4.8-4.8A6 6 0 0 0 10 4Zm0 2a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/></svg>
           <input type="search" id="tx-search" placeholder="Search notes, categories, people" value="${esc(ui.txSearch)}" aria-label="Search transactions"></div>
         ${catList.length ? `<div class="chips"><button class="chip ${!ui.txCat ? 'on' : ''}" data-act="tx-cat" data-v="">All categories</button>${catList.map((c) => `<button class="chip ${ui.txCat === c ? 'on' : ''}" data-act="tx-cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
@@ -673,19 +682,19 @@
     </div>`;
     return `
       <div class="stack" style="margin-top:8px">
-        <form class="quick-add" id="quick-add" autocomplete="off">
-          <input name="q" placeholder="Add item… e.g. 2 Milk" aria-label="Add item" enterkeyhint="done">
-          <button class="btn primary" type="submit" aria-label="Add">Add</button>
+        <form class="quick-add add-bar" id="quick-add" autocomplete="off">
+          <input name="q" placeholder="Add an item… e.g. 2 Milk" aria-label="Add item" enterkeyhint="done">
+          <button class="add-go" type="submit" aria-label="Add item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </form>
-        ${items.length ? `<div class="card" style="padding:12px 16px">
-          <div style="display:flex;justify-content:space-between;font-size:14px"><b>${items.length - done.length} to buy</b><span class="muted">${done.length} in cart</span></div>
-          <div class="progress"><span style="width:${items.length ? (done.length / items.length) * 100 : 0}%"></span></div></div>` : ''}
+        ${items.length ? (() => { const C = 2 * Math.PI * 22; const f = done.length / items.length; return `<div class="card shop-progress">
+          <svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle class="bg" cx="26" cy="26" r="22"/><circle class="fg" cx="26" cy="26" r="22" stroke-dasharray="${(f * C).toFixed(1)} ${C.toFixed(1)}"/></svg>
+          <div style="flex:1"><b>${items.length - done.length ? `${items.length - done.length} left to buy` : 'Everything is in the cart 🎉'}</b><span class="small muted">${done.length} of ${items.length} in the cart</span></div></div>`; })() : ''}
       </div>
       ${items.length ? '' : `<div class="card" style="margin-top:14px">${emptyState('🛒', 'Your list is empty.<br><span class="small">Type above and press Enter. Items are sorted by aisle automatically.</span>')}</div>`}
       ${Object.keys(groups).sort((a, b) => order(a) - order(b)).map((g) => `<div class="section-title">${esc(g)}</div><div class="list">${groups[g].map(item).join('')}</div>`).join('')}
-      ${done.length ? `<div class="section-title">In the cart</div><div class="list">${done.map(item).join('')}</div>
+      ${done.length ? `<div class="section-title">✅ In the cart</div><div class="list">${done.map(item).join('')}</div>
         <div class="shop-actions" style="margin-top:14px">
-          <button class="btn" data-act="clear-shop">Clear ${done.length} checked</button>
+          <button class="btn soft" data-act="clear-shop">Clear ${done.length}</button>
           <button class="btn primary" data-act="log-shop">Log as expense</button>
         </div>` : ''}`;
   }
@@ -704,7 +713,7 @@
     return `
       <div class="stack" style="margin-top:8px">
         <div class="chips"><button class="chip ${!ui.member ? 'on' : ''}" data-act="member" data-v="">Everyone</button>${s.members.map((m) => `<button class="chip ${ui.member === m ? 'on' : ''}" data-act="member" data-v="${esc(m)}">${esc(m)}</button>`).join('')}</div>
-        <div class="seg full">${[['meds', '💊 Medications'], ['labs', '🩸 Test results']].map(([v, l]) => `<button class="${ui.healthTab === v ? 'on' : ''}" data-act="health-tab" data-v="${v}">${l}</button>`).join('')}</div>
+        <div class="seg full lg">${[['meds', '💊 Medications'], ['labs', '🩸 Test results']].map(([v, l]) => `<button class="${ui.healthTab === v ? 'on' : ''}" data-act="health-tab" data-v="${v}">${l}</button>`).join('')}</div>
       </div>
       <div style="margin-top:14px">
       ${ui.healthTab === 'meds' ? (meds.length ? `<div class="cards">${meds.map((m) => {
@@ -798,33 +807,25 @@
 
         <section class="card">
           <div class="card-head"><h2>📲 iPhone: triple-tap to add</h2></div>
-          <p class="small muted" style="margin:0 0 10px">Triple-tap the back of your iPhone and type what you bought in quick pop-ups. It goes straight to the sheet without opening this app.</p>
-          ${config.url ? `
-          <div class="stack" style="gap:8px">
-            <div class="field"><span>Link A: categories (replace YOUR-PASSCODE)</span>
-              <div class="quick-add"><input readonly value="${esc(config.url)}?action=categories&amp;token=YOUR-PASSCODE" aria-label="Categories link"><button type="button" class="btn" data-act="copy" data-v="${esc(config.url)}?action=categories&token=YOUR-PASSCODE">Copy</button></div></div>
-            <div class="field"><span>Link B: add expense</span>
-              <div class="quick-add"><input readonly value="${esc(config.url)}" aria-label="Add expense link"><button type="button" class="btn" data-act="copy" data-v="${esc(config.url)}">Copy</button></div></div>
-          </div>` : '<p class="small" style="color:var(--warn)">Connect Google Sheets above first.</p>'}
-          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Set up the shortcut (about 3 minutes)</summary>
+          <p class="small muted" style="margin:0 0 12px">Triple-tap the back of your iPhone, type the amount and what you bought, and it's saved to the sheet. The category is picked from your words (“bread” → Groceries).</p>
+          ${config.url ? `<div class="field"><span>Your script link</span>
+              <div class="quick-add"><input readonly value="${esc(config.url)}" aria-label="Script link"><button type="button" class="btn soft" data-act="copy" data-v="${esc(config.url)}">Copy</button></div></div>`
+            : '<p class="small" style="color:var(--warn)">Connect Google Sheets above first.</p>'}
+          <details style="margin-top:14px"><summary>Build the shortcut (4 actions)</summary>
             <ol class="steps" style="margin-top:10px">
-              <li>Open the <b>Shortcuts</b> app → <b>+</b> → name it <b>Add expense</b>.</li>
-              <li>Add <b>Get Contents of URL</b> and paste <b>Link A</b>.</li>
-              <li>Add <b>Get Dictionary Value</b>: key <code>expense</code>, from <i>Contents of URL</i>.</li>
-              <li>Add <b>Choose from List</b> on <i>Dictionary Value</i>. Prompt: <i>Category</i>.</li>
-              <li>Add <b>Ask for Input</b>: type <b>Number</b>, prompt <i>How much?</i></li>
-              <li>Add <b>Ask for Input</b>: type <b>Text</b>, prompt <i>What did you buy?</i></li>
-              <li>Add <b>Get Contents of URL</b> and paste <b>Link B</b>. Tap <b>›</b>, set Method to <b>POST</b> and Request Body to <b>JSON</b>, then add these text fields:
-                <br><code>action</code> = <code>quickAdd</code>
-                <br><code>token</code> = your passcode
-                <br><code>amount</code> = the <i>Provided Input</i> from “How much?”
-                <br><code>category</code> = <i>Chosen Item</i>
-                <br><code>note</code> = the <i>Provided Input</i> from “What did you buy?”</li>
-              <li>Add <b>Get Dictionary Value</b>: key <code>message</code>, from <i>Contents of URL</i>.</li>
-              <li>Add <b>Show Notification</b> with <i>Dictionary Value</i>. It will say e.g. “Added USD 12.5 · Groceries”.</li>
-              <li>On the iPhone, open <b>Settings → Accessibility → Touch → Back Tap → Triple Tap</b> and pick <b>Add expense</b>.</li>
+              <li>Open <b>Shortcuts</b> → <b>+</b>. Name it <b>Add expense</b>.</li>
+              <li><b>Ask for Input</b> → Input Type <b>Number</b>, Prompt <i>How much?</i></li>
+              <li><b>Ask for Input</b> → Input Type <b>Text</b>, Prompt <i>What did you buy?</i></li>
+              <li><b>Get Contents of URL</b> → paste your script link. Tap <b>›</b>: Method <b>POST</b>, Request Body <b>JSON</b>, then add 5 <b>Text</b> fields:
+                <br><code>action</code> → <code>quickAdd</code>
+                <br><code>reply</code> → <code>text</code>
+                <br><code>token</code> → your passcode
+                <br><code>amount</code> → long-press, choose <i>Provided Input</i> (How much?)
+                <br><code>note</code> → <i>Provided Input</i> (What did you buy?)</li>
+              <li><b>Show Notification</b> → set it to <i>Contents of URL</i>. You'll see “✅ Added USD 4.5 · Groceries · Bread”.</li>
+              <li>iPhone <b>Settings → Accessibility → Touch → Back Tap → Triple Tap</b> → <b>Add expense</b>.</li>
             </ol>
-            <p class="hint">Optional fields you can add to the JSON: <code>currency</code> (e.g. LBP), <code>member</code>, <code>type</code> = <code>income</code>. The shortcut can also go on your Home Screen, Lock Screen, Action Button or Siri (“Hey Siri, add expense”).</p>
+            <p class="hint" style="margin-top:10px">Optional extra fields: <code>category</code> (e.g. Fuel), <code>currency</code> (e.g. LBP), <code>member</code>, <code>type</code> = <code>income</code>. Built it once? Share it to your partner's iPhone: long-press the shortcut → Share → Copy iCloud Link.</p>
           </details>
         </section>
 
@@ -858,7 +859,7 @@
           <div class="grid-2"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="export-csv">Export CSV</button></div>
           ${!config.url && !db.tx.length ? '<button class="btn block" style="margin-top:10px" data-act="demo">Load sample data</button>' : ''}
         </section>
-        <p class="small muted" style="text-align:center">Family Hub v5 · data lives in your own Google Sheet</p>
+        <p class="small muted" style="text-align:center">Family Hub v6 · data lives in your own Google Sheet</p>
       </div>`;
   }
   function afterSettings() {
@@ -902,7 +903,18 @@
   /* ================= Render ================= */
   function render() {
     const v = ui.view;
+    const hr = new Date().getHours();
+    const greet = hr < 5 ? 'Good night' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    const left = db.shop.filter((i) => !i.done).length;
+    const kickers = {
+      dashboard: `${greet} · ${new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`,
+      money: 'Income & expenses',
+      shopping: left ? `${left} item${left > 1 ? 's' : ''} to buy` : 'All done',
+      health: 'Medications & test results',
+      settings: 'Sync & preferences',
+    };
     $('#page-title').textContent = TITLES[v];
+    $('#page-kicker').textContent = kickers[v] || '';
     $$('.tab').forEach((t) => t.classList.toggle('on', t.dataset.nav === v));
     const badge = $('#badge-shop');
     const n = db.shop.filter((i) => !i.done).length;

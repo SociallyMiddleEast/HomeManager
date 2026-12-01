@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/app.css?v=5">
+  <link rel="stylesheet" href="css/app.css?v=6">
   <script>
     // apply saved theme before paint to avoid a flash
     try { var t = JSON.parse(localStorage.getItem('fh:config') || '{}').theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch (e) {}
@@ -24,7 +24,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="icons/icon.svg" alt="" width="28" height="28">
+        <p class="kicker" id="page-kicker"></p>
         <h1 id="page-title">Family Hub</h1>
       </div>
       <div class="topbar-actions">
@@ -42,22 +42,22 @@
 
   <nav class="tabbar" aria-label="Main">
     <button type="button" data-nav="dashboard" class="tab">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.2 12 3.5l8.5 6.7V19a1.5 1.5 0 0 1-1.5 1.5h-4.5v-6h-5v6H5A1.5 1.5 0 0 1 3.5 19z"/></svg>
       <span>Home</span>
     </button>
     <button type="button" data-nav="money" class="tab">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm2 0v10h14V7H5Zm7 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h15.5a1 1 0 0 1 1 1V19a1.5 1.5 0 0 1-1.5 1.5H5.5A2 2 0 0 1 3.5 18.5V6a2 2 0 0 1 2-2H17v3.5"/><path d="M20.5 12.5h-3a1.75 1.75 0 0 0 0 3.5h3"/></svg>
       <span>Money</span>
     </button>
-    <button type="button" class="fab" id="fab" aria-label="Add">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>
-    </button>
+    <div class="fab-slot"><button type="button" class="fab" id="fab" aria-label="Add">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button></div>
     <button type="button" data-nav="shopping" class="tab">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11H7v2h2v-2Zm0 4H7v2h2v-2Zm2-4h6v2h-6v-2Zm0 4h6v2h-6v-2ZM9 3h6l1 2h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3l1-2Zm-3 4v12h12V7H6Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 3.5h2.4l2.3 11a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L20.5 7.5H5.7"/><circle cx="9.5" cy="19.6" r="1.3"/><circle cx="17" cy="19.6" r="1.3"/></svg>
       <span>Shopping</span><b class="badge" id="badge-shop" hidden></b>
     </button>
     <button type="button" data-nav="health" class="tab">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.4-9.4C1.3 8.3 3.4 4.5 7 4.5c2 0 3.3 1 5 2.8 1.7-1.8 3-2.8 5-2.8 3.6 0 5.7 3.8 4.4 7.1C19.5 16.4 12 21 12 21Zm0-2.4c2.4-1.6 6.3-4.6 7.5-7.7.8-2-.4-4.4-2.5-4.4-1.4 0-2.4.8-4.3 2.9L12 10l-.7-.6C9.4 7.3 8.4 6.5 7 6.5c-2.1 0-3.3 2.4-2.5 4.4 1.2 3.1 5.1 6.1 7.5 7.7Z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.4-8.8-9C2 7.6 4.1 4.5 7.3 4.5c1.9 0 3.3 1 4.7 2.8 1.4-1.8 2.8-2.8 4.7-2.8 3.2 0 5.3 3.1 4.1 6.5-1.6 4.6-8.8 9-8.8 9Z"/><path d="M3.8 12h4.2l1.6-2.6 2.6 5 1.6-2.4h6.4"/></svg>
       <span>Health</span>
     </button>
   </nav>
@@ -66,6 +66,6 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="js/vendor/chart.umd.min.js"></script>
-  <script src="js/app.js?v=5"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>
