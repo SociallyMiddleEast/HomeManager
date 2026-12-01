@@ -144,7 +144,7 @@ function toCell_(v) {
 
 function getAll_() {
   ensureTabs_();
-  var tz = ss_().getSpreadsheetTimeZone();
+  var tzs = [ss_().getSpreadsheetTimeZone(), Session.getScriptTimeZone(), 'UTC'];
   var out = {};
   Object.keys(TABS).forEach(function (name) {
     var sh = ss_().getSheetByName(name);
@@ -157,11 +157,23 @@ function getAll_() {
         head.forEach(function (k, i) {
           var v = r[i];
           // instanceof Date is unreliable for Sheets values in the V8 runtime
-          if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+          if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) v = dateOnly_(v, tzs);
           o[k] = v;
         });
         return o;
       });
   });
   return out;
+}
+
+// A date-only cell comes back as midnight in some time zone (spreadsheet's or
+// script's, depending on settings). Use whichever zone puts it exactly on
+// midnight so the calendar date never shifts by a day.
+function dateOnly_(d, tzs) {
+  for (var i = 0; i < tzs.length; i++) {
+    if (Utilities.formatDate(d, tzs[i], 'HH:mm:ss') === '00:00:00') {
+      return Utilities.formatDate(d, tzs[i], 'yyyy-MM-dd');
+    }
+  }
+  return Utilities.formatDate(d, tzs[0], 'yyyy-MM-dd');
 }
