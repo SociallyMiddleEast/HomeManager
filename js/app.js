@@ -797,6 +797,38 @@
         </section>
 
         <section class="card">
+          <div class="card-head"><h2>📲 iPhone: triple-tap to add</h2></div>
+          <p class="small muted" style="margin:0 0 10px">Triple-tap the back of your iPhone and type what you bought in quick pop-ups. It goes straight to the sheet without opening this app.</p>
+          ${config.url ? `
+          <div class="stack" style="gap:8px">
+            <div class="field"><span>Link A: categories (replace YOUR-PASSCODE)</span>
+              <div class="quick-add"><input readonly value="${esc(config.url)}?action=categories&amp;token=YOUR-PASSCODE" aria-label="Categories link"><button type="button" class="btn" data-act="copy" data-v="${esc(config.url)}?action=categories&token=YOUR-PASSCODE">Copy</button></div></div>
+            <div class="field"><span>Link B: add expense</span>
+              <div class="quick-add"><input readonly value="${esc(config.url)}" aria-label="Add expense link"><button type="button" class="btn" data-act="copy" data-v="${esc(config.url)}">Copy</button></div></div>
+          </div>` : '<p class="small" style="color:var(--warn)">Connect Google Sheets above first.</p>'}
+          <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Set up the shortcut (about 3 minutes)</summary>
+            <ol class="steps" style="margin-top:10px">
+              <li>Open the <b>Shortcuts</b> app → <b>+</b> → name it <b>Add expense</b>.</li>
+              <li>Add <b>Get Contents of URL</b> and paste <b>Link A</b>.</li>
+              <li>Add <b>Get Dictionary Value</b>: key <code>expense</code>, from <i>Contents of URL</i>.</li>
+              <li>Add <b>Choose from List</b> on <i>Dictionary Value</i>. Prompt: <i>Category</i>.</li>
+              <li>Add <b>Ask for Input</b>: type <b>Number</b>, prompt <i>How much?</i></li>
+              <li>Add <b>Ask for Input</b>: type <b>Text</b>, prompt <i>What did you buy?</i></li>
+              <li>Add <b>Get Contents of URL</b> and paste <b>Link B</b>. Tap <b>›</b>, set Method to <b>POST</b> and Request Body to <b>JSON</b>, then add these text fields:
+                <br><code>action</code> = <code>quickAdd</code>
+                <br><code>token</code> = your passcode
+                <br><code>amount</code> = the <i>Provided Input</i> from “How much?”
+                <br><code>category</code> = <i>Chosen Item</i>
+                <br><code>note</code> = the <i>Provided Input</i> from “What did you buy?”</li>
+              <li>Add <b>Get Dictionary Value</b>: key <code>message</code>, from <i>Contents of URL</i>.</li>
+              <li>Add <b>Show Notification</b> with <i>Dictionary Value</i>. It will say e.g. “Added USD 12.5 · Groceries”.</li>
+              <li>On the iPhone, open <b>Settings → Accessibility → Touch → Back Tap → Triple Tap</b> and pick <b>Add expense</b>.</li>
+            </ol>
+            <p class="hint">Optional fields you can add to the JSON: <code>currency</code> (e.g. LBP), <code>member</code>, <code>type</code> = <code>income</code>. The shortcut can also go on your Home Screen, Lock Screen, Action Button or Siri (“Hey Siri, add expense”).</p>
+          </details>
+        </section>
+
+        <section class="card">
           <div class="card-head"><h2>👨‍👩‍👧 Family & money</h2></div>
           <form id="prefs-form" class="stack">
             ${field('Family members', `<input name="members" value="${esc(s.members.join(', '))}">`, 'Comma separated. Used for “who paid” and health records.')}
@@ -826,7 +858,7 @@
           <div class="grid-2"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="export-csv">Export CSV</button></div>
           ${!config.url && !db.tx.length ? '<button class="btn block" style="margin-top:10px" data-act="demo">Load sample data</button>' : ''}
         </section>
-        <p class="small muted" style="text-align:center">Family Hub v4 · data lives in your own Google Sheet</p>
+        <p class="small muted" style="text-align:center">Family Hub v5 · data lives in your own Google Sheet</p>
       </div>`;
   }
   function afterSettings() {
@@ -954,6 +986,13 @@
         break;
       }
       case 'demo': loadDemo(); break;
+      case 'copy': {
+        const text = a.dataset.v;
+        const done = () => toast('Copied');
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => { a.previousElementSibling.select(); document.execCommand('copy'); done(); });
+        else { a.previousElementSibling.select(); document.execCommand('copy'); done(); }
+        break;
+      }
       default: break;
     }
   });

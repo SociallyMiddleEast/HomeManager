@@ -35,6 +35,15 @@ The script creates these tabs automatically: `Transactions`, `Shopping`, `Medica
 - **iPhone (Safari):** tap Share, then **Add to Home Screen**.
 - **Android (Chrome):** tap ⋮, then **Install app** (or **Add to Home screen**).
 
+## 4. iPhone: triple-tap the back of the phone to add an expense
+
+Using iOS **Back Tap** and a **Shortcut**, a triple tap on the back of the iPhone asks *Category → How much? → What did you buy?* and saves the expense straight to the sheet without opening the app. The step-by-step guide, with copy buttons for the two links, is in the app under **⚙ Settings → iPhone: triple-tap to add**.
+
+The shortcut uses two script endpoints:
+
+- `GET  <exec-url>?action=categories&token=PASSCODE` returns `{ expense: [...], income: [...], members: [...] }`
+- `POST <exec-url>` with JSON `{ "action": "quickAdd", "token": "PASSCODE", "amount": 12.5, "category": "Groceries", "note": "Bread" }` returns `{ ok, message }`. Optional fields: `currency`, `member`, `type` ("income"), `date` (yyyy-MM-dd). The category is matched by name, so "groceries" works too.
+
 ## Privacy notes
 
 - Anyone with the web app URL can reach the script, so set a passcode (step 3 above). Health data is sensitive.

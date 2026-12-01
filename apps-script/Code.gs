@@ -32,6 +32,11 @@ function doGet(e) {
     if (!authorized_(p.token)) return json_({ ok: false, error: 'Wrong passcode' });
     return json_({ ok: true, data: getAll_() });
   }
+  if (p.action === 'categories') {
+    if (!authorized_(p.token)) return json_({ ok: false, error: 'Wrong passcode' });
+    var s = readSettings_();
+    return json_({ ok: true, expense: s.expenseCats, income: s.incomeCats, members: s.members });
+  }
   return json_({ ok: true, service: 'Family Hub', time: new Date().toISOString() });
 }
 
@@ -55,12 +60,76 @@ function doPost(e) {
       return json_({ ok: true, data: getAll_() });
     }
     if (body.action === 'getAll') return json_({ ok: true, data: getAll_() });
+    if (body.action === 'quickAdd') return json_(quickAdd_(body));
     return json_({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ---------- quick add (iPhone Shortcut / Back Tap) ---------- */
+
+var DEFAULT_SETTINGS = {
+  currency: 'USD', altCurrency: 'LBP', altRate: 89500, members: ['Me', 'Partner', 'Kids'],
+  expenseCats: ['🛒 Groceries', '🏠 Housing', '⚡ Utilities', '📱 Phone & Internet', '🚗 Transport', '⛽ Fuel', '🍽️ Dining out', '💊 Health', '🎓 Education', '👕 Clothing', '🎉 Fun', '🧾 Other'],
+  incomeCats: ['💼 Salary', '💻 Freelance', '🎁 Gift', '📈 Other income']
+};
+
+function readSettings_() {
+  ensureTabs_();
+  var s = {};
+  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { s[k] = DEFAULT_SETTINGS[k]; });
+  var vals = ss_().getSheetByName('Settings').getDataRange().getValues();
+  var head = vals.shift().map(String);
+  var iId = head.indexOf('id'), iVal = head.indexOf('value');
+  vals.forEach(function (r) {
+    if (r[iId] === '') return;
+    try { s[r[iId]] = JSON.parse(r[iVal]); } catch (err) { s[r[iId]] = r[iVal]; }
+  });
+  return s;
+}
+
+function plainName_(c) {
+  return String(c).replace(/^[^A-Za-z0-9؀-ۿ]+/, '').trim().toLowerCase();
+}
+
+// body: { amount, category?, note?, type? ('expense'|'income'), member?, currency?, date? (yyyy-MM-dd) }
+function quickAdd_(body) {
+  var amount = parseFloat(String(body.amount == null ? '' : body.amount).replace(/[^\d.,-]/g, '').replace(',', '.'));
+  if (!(amount > 0)) return { ok: false, error: 'Amount must be a number above 0' };
+  var s = readSettings_();
+  var type = String(body.type || '').toLowerCase() === 'income' ? 'income' : 'expense';
+  var cats = (type === 'income' ? s.incomeCats : s.expenseCats) || [];
+  var want = plainName_(body.category || '');
+  var category = '';
+  if (want) {
+    cats.forEach(function (c) { if (!category && plainName_(c) === want) category = c; });
+    cats.forEach(function (c) { if (!category && (plainName_(c).indexOf(want) === 0 || want.indexOf(plainName_(c)) !== -1)) category = c; });
+  }
+  if (!category) category = cats[cats.length - 1] || 'Other';
+
+  var currency = String(body.currency || s.currency).toUpperCase();
+  var rate = parseFloat(s.altRate);
+  var base = currency === String(s.altCurrency).toUpperCase() && rate > 0 ? amount / rate : amount;
+  var tz = ss_().getSpreadsheetTimeZone();
+  var date = /^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) ? body.date : Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var now = Date.now();
+  var row = {
+    id: 'q' + now.toString(36) + Math.random().toString(36).slice(2, 6),
+    date: date, type: type, amount: amount, currency: currency,
+    base: Math.round(base * 100) / 100, category: category,
+    member: String(body.member || ''), note: String(body.note || '').trim(),
+    createdAt: now, updatedAt: now
+  };
+  applyOp_({ op: 'upsert', sheet: 'Transactions', row: row });
+  var shown = currency + ' ' + (Math.round(amount * 100) / 100);
+  return {
+    ok: true,
+    message: (type === 'income' ? 'Added income ' : 'Added ') + shown + ' · ' + String(category).replace(/^[^A-Za-z0-9\u0600-\u06FF]+/, '').trim() + (row.note ? ' · ' + row.note : ''),
+    row: row
+  };
 }
 
 /* ---------- helpers ---------- */
