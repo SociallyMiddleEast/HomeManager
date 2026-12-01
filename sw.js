@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when you change files.
-const VERSION = 'fh-v3';
+const VERSION = 'fh-v4';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg',
   'js/vendor/chart.umd.min.js'];
 
@@ -14,7 +14,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com')) return;
   // network first, fall back to cache when offline
   e.respondWith(
-    fetch(e.request).then((res) => {
+    // always revalidate with GitHub so updates show up immediately (cheap 304 when unchanged)
+    fetch(e.request, url.origin === location.origin ? { cache: 'no-cache' } : {}).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }))

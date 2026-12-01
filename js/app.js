@@ -826,7 +826,7 @@
           <div class="grid-2"><button class="btn" data-act="export">Export JSON</button><button class="btn" data-act="export-csv">Export CSV</button></div>
           ${!config.url && !db.tx.length ? '<button class="btn block" style="margin-top:10px" data-act="demo">Load sample data</button>' : ''}
         </section>
-        <p class="small muted" style="text-align:center">Family Hub v3 · data lives in your own Google Sheet</p>
+        <p class="small muted" style="text-align:center">Family Hub v4 · data lives in your own Google Sheet</p>
       </div>`;
   }
   function afterSettings() {
